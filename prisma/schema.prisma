@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AuthProvider {
+  CLERK
+  PASSWORD
+}
+
+enum EmailOtpPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+  ACCOUNT_LINK
+}
+
+model User {
+  id                  String              @id @default(uuid()) @db.Uuid
+  clerkId             String?             @unique
+  name                String
+  email               String              @unique
+  emailVerified       Boolean             @default(false)
+  password            String?
+  isActive            Boolean             @default(true)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  companies           Company[]
+  refreshTokens       RefreshToken[]
+  authIdentities      AuthIdentity[]
+  emailOtps           EmailOtp[]
+  passwordResetGrants PasswordResetGrant[]
+
+  @@map("users")
+}
+
+model Company {
+  id       String  @id @default(uuid()) @db.Uuid
+  userId   String  @map("user_id") @db.Uuid
+  name     String
+  website  String?
+  location String?
+  industry String?
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("companies")
+}
+
+model AuthIdentity {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  provider       AuthProvider
+  providerUserId String?      @map("provider_user_id")
+  passwordHash   String?      @map("password_hash")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("auth_identities")
+}
+
+model EmailOtp {
+  id         String          @id @default(uuid()) @db.Uuid
+  userId     String?         @map("user_id") @db.Uuid
+  email      String
+  otpHash    String          @map("otp_hash")
+  purpose    EmailOtpPurpose
+  expiresAt  DateTime        @map("expires_at")
+  attempts   Int             @default(0)
+  consumedAt DateTime?       @map("consumed_at")
+  lastSentAt DateTime        @default(now()) @map("last_sent_at")
+  createdAt  DateTime        @default(now()) @map("created_at")
+  user       User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email, purpose, consumedAt, createdAt])
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("email_otps")
+}
+
+model PasswordResetGrant {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_grants")
+}
+
+model RefreshToken {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  tokenHash     String    @unique @map("token_hash")
+  tokenFamilyId String    @map("token_family_id") @db.Uuid
+  expiresAt     DateTime  @map("expires_at")
+  revokedAt     DateTime? @map("revoked_at")
+  revokedReason String?   @map("revoked_reason")
+  lastUsedAt    DateTime? @map("last_used_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([tokenFamilyId])
+  @@index([userId, revokedAt])
+  @@map("refresh_tokens")
+}
+
+model RateLimitRecord {
+  key          String    @id
+  hits         Int       @default(0)
+  expiresAt    DateTime  @map("expires_at")
+  blockedUntil DateTime? @map("blocked_until")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([expiresAt])
+  @@map("rate_limit_records")
+}
